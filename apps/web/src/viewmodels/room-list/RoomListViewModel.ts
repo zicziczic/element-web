@@ -58,6 +58,8 @@ import { EffectiveMembership, getEffectiveMembership } from "../../utils/members
  * jump around when the room list is re-sorted.
  */
 interface StickyRoomPosition {
+    /** The room whose position was tracked. */
+    roomId: string;
     /** The tag of the section the room belongs to. */
     sectionTag: string;
     /** The index of the room within that section. */
@@ -931,7 +933,7 @@ export class RoomListViewModel
     private findRoomPosition(sections: Section[], roomId: string): StickyRoomPosition | undefined {
         for (const section of sections) {
             const idx = section.rooms.findIndex((room) => room.roomId === roomId);
-            if (idx !== -1) return { sectionTag: section.tag, indexInSection: idx };
+            if (idx !== -1) return { roomId, sectionTag: section.tag, indexInSection: idx };
         }
         return undefined;
     }
@@ -950,9 +952,9 @@ export class RoomListViewModel
         // When opening another room, the index should obviously change
         if (!roomId || isRoomChange) return sections;
 
-        // If there was no previously tracked position, nothing to stick to
+        // A list update can see the new room before the queued ActiveRoomChanged action arrives.
         const oldPosition = this.lastActiveRoomPosition;
-        if (!oldPosition) return sections;
+        if (oldPosition?.roomId !== roomId) return sections;
 
         const newPosition = this.findRoomPosition(sections, roomId);
 

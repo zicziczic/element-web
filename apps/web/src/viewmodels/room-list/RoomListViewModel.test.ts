@@ -546,6 +546,49 @@ describe("RoomListViewModel", () => {
             expect(viewModel.getSnapshot().sections[0].roomIds[1]).toBe("!room2:server");
         });
 
+        it("should keep the newly selected room below the other unread rooms", async () => {
+            const room4 = mkStubRoom("!room4:server", "Room 4", matrixClient);
+            activeFilterSetting = "unread";
+            const getSortedRooms = vi.mocked(sdkContext.roomListStore.getSortedRoomsInActiveSpace);
+            getSortedRooms.mockReturnValue({
+                spaceId: "home",
+                filterKeys: [FilterEnum.UnreadFilter],
+                sections: [{ tag: CHATS_TAG, rooms: [room1, room2, room3, room4] }],
+            });
+            const getRoomId = vi.mocked(sdkContext.roomViewStore.getRoomId);
+            getRoomId.mockReturnValue(room2.roomId);
+
+            viewModel = new RoomListViewModel({
+                client: matrixClient,
+                spaceStore: sdkContext.spaceStore,
+                roomViewStore: sdkContext.roomViewStore,
+                roomListStore: sdkContext.roomListStore,
+            });
+            dispatcher.dispatch({ action: Action.ActiveRoomChanged, newRoomId: room2.roomId });
+            await flushPromises();
+
+            expect(viewModel.getSnapshot().sections[0].roomIds).toEqual([
+                room1.roomId,
+                room2.roomId,
+                room3.roomId,
+                room4.roomId,
+            ]);
+
+            getRoomId.mockReturnValue(room4.roomId);
+            dispatcher.dispatch({ action: Action.ActiveRoomChanged, oldRoomId: room2.roomId, newRoomId: room4.roomId });
+
+            // A pending list update can arrive before the queued ActiveRoomChanged action.
+            getSortedRooms.mockReturnValue({
+                spaceId: "home",
+                filterKeys: [FilterEnum.UnreadFilter],
+                sections: [{ tag: CHATS_TAG, rooms: [room1, room3, room4] }],
+            });
+            sdkContext.roomListStore.emit(RoomListStoreV3Event.ListsUpdate);
+            await flushPromises();
+
+            expect(viewModel.getSnapshot().sections[0].roomIds).toEqual([room1.roomId, room3.roomId, room4.roomId]);
+        });
+
         it("should not apply sticky behavior when user changes rooms", async () => {
             viewModel = new RoomListViewModel({
                 client: matrixClient,
